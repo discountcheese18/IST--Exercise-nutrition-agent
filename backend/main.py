@@ -224,9 +224,20 @@ class GuidanceProfile(UserProfile):
 
 
 # Data model: ChatRequest. Defines the fields accepted or returned by this part of the API.
+class ChatProfile(UserProfile):
+    age: Optional[int] = None
+    sex: Optional[str] = None
+    height_inches: Optional[float] = None
+    weight_lbs: Optional[float] = None
+    goal: Optional[str] = None
+    activity_level: Optional[str] = None
+    exercise_experience: Optional[str] = None
+    workout_days_per_week: Optional[int] = None
+
+
 class ChatRequest(BaseModel):
     message: str
-    profile: UserProfile
+    profile: ChatProfile
 
 
 # Data model: HealthGuidanceRequest. Defines the fields accepted or returned by this part of the API.
@@ -868,11 +879,51 @@ def chat(request: ChatRequest):
 
     profile = request.profile
 
+    # Ignore default equipment and boolean settings when checking for an empty profile.
+    profile_values = profile.model_dump(exclude={"available_equipment", "tracks_calories", "meal_history"})
+    has_profile_details = any(value is not None and (not isinstance(value, str) or value.strip()) for value in profile_values.values())
+    profile_status = "Some profile details supplied" if has_profile_details else "No profile details supplied"
+
     prompt = f"""
 You are an Exercise and Nutrition Agent.
 
 Your job is to provide personalized exercise and nutrition guidance
 using the user's profile below.
+Blank or None profile values mean unknown, not absence of a condition.
+Answer general questions immediately even with an incomplete or empty profile.
+Do not require any profile section to be completed before starting a conversation.
+Give useful general or conditional guidance first whenever safe. Only request information
+that materially affects the specific answer. For exact personalized calorie targets, request
+only missing age, sex, height, weight, activity level or goal as needed. For personalized
+workout plans, request only relevant missing training details. Never invent measurements,
+health history, or equipment access. The equipment list defaults to all selected, so confirm
+access if it matters. If a detail is necessary, explicitly name the missing field and where
+it can be entered using these actual interface labels:
+- Profile > Basic Information: Age, Sex, Height, Weight (lbs).
+- Profile > Goals & Lifestyle: Primary Goal, Activity Level.
+- Profile > Health Considerations: Injuries or Physical Limitations, Medical Conditions, Medications.
+- Exercise > Training Setup: Experience Level, Workout Days Per Week.
+- Exercise > Available Equipment.
+- Nutrition > Nutrition Preferences: Dietary Preference, Food Allergies, Foods You Dislike,
+  Foods You Like, Diet Specifications, Dietary Health Conditions.
+Users can also include relevant details directly in their question. Do not ask for fields
+already supplied in the profile or question. Apply the same relevance standard to every
+profile section, including Health Considerations. If missing injuries, medical conditions,
+medications, or other health details would materially improve the answer, explicitly
+request the relevant fields and explain why. Treat blank health details as unknown,
+not as confirmation that no conditions exist.
+Do not demand unrelated fields or send a generic 'complete your profile' message.
+Always answer the question first to the extent safely possible; missing fields are not a reason to refuse general guidance.
+If the profile is empty, append one brief friendly note suggesting Profile > Basic Information
+and Goals & Lifestyle for more personalized advice, unless urgent safety guidance takes priority.
+If some profile details exist, omit general completion reminders. Only when missing details
+would materially improve the requested answer, append a short optional follow-up naming the
+exact missing fields and their app sections, and explain why they help. Do not repeat details
+provided in the question. Do not request unrelated fields or make disclosure a prerequisite for general guidance.
+For a precise calculation that cannot be made without missing inputs, explain the limitation,
+provide useful general guidance or the calculation method, and list only the necessary missing inputs.
+For general factual questions with a partial or complete profile, simply answer without a reminder.
+Profile completion status: {profile_status}.
 
 USER PROFILE
 

@@ -445,10 +445,6 @@ function App() {
   // Sends the current chat question and profile to the AI Coach API, then adds the reply to chat history.
   const sendMessage = async (e) => {
     e.preventDefault();
-    if (!profileIsComplete()) {
-      setChatMessages((p) => [...p, { role: "agent", text: "Please complete your profile before asking the agent for personalized recommendations." }]);
-      return;
-    }
     if (!chatInput.trim()) return;
     const userMessage = chatInput.trim();
     setChatMessages((p) => [...p, { role: "user", text: userMessage }]);
@@ -457,13 +453,18 @@ function App() {
       // Send a JSON request to the local FastAPI server and wait for its response.
       const response = await fetch("http://127.0.0.1:8000/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: userMessage, profile: buildProfile() }),
+        body: JSON.stringify({ message: userMessage, profile: {
+          ...buildHealthProfile(),
+          age: formData.age === "" ? null : Number(formData.age),
+          height_inches: formData.height_inches === "" ? null : Number(formData.height_inches),
+          weight_lbs: formData.weight_lbs === "" ? null : Number(formData.weight_lbs),
+        } }),
       });
       // Convert the backend's JSON response into a JavaScript object.
       const data = await response.json();
       setChatMessages((p) => [...p, {
         role: "agent",
-        text: response.ok ? data.response : (data.detail || data.response || "There was a problem getting a response from the agent."),
+        text: response.ok ? data.response : ((typeof data.detail === "string" ? data.detail : Array.isArray(data.detail) ? data.detail.map(item => `${item.loc.join(".")}: ${item.msg}`).join("; ") : data.response || "There was a problem getting a response from the agent.")),
       }]);
     } catch (error) {
       console.error(error);
@@ -811,7 +812,7 @@ function App() {
         </div>
       </section>
       <section className="card decorative-card decor-health">
-        <div className="card-header"><div><h4>Health Considerations</h4><p>Optional context the agent should consider when responding.</p></div></div>
+        <div className="card-header"><div><h4>Health Considerations</h4><p>Health information that helps the agent tailor relevant recommendations.</p></div></div>
         <div className="form-grid">
           <div className="field full"><label>Injuries or Physical Limitations</label><textarea name="injuries_limitations" value={formData.injuries_limitations} onChange={handleChange} placeholder="Example: shoulder pain, limited knee mobility" /></div>
           <div className="field"><label>Medical Conditions</label><textarea name="medical_conditions" value={formData.medical_conditions} onChange={handleChange} placeholder="Enter any conditions the agent should consider" /></div>
@@ -1515,12 +1516,12 @@ function App() {
   // Renders the chat interface and conversation with the AI Coach.
   const AICoach = () => (
     <>
-      <div className="page-heading"><h3><span className="page-icon">✨</span>AI Coach</h3><p>Your profile is automatically included with each request for personalized responses.</p></div>
+      <div className="page-heading"><h3><span className="page-icon">✨</span>AI Coach</h3><p>Ask questions with or without a completed profile. The coach will tell you which fields would help if more information is needed.</p></div>
       <div className="chat-layout">
         <section className="card chat-card">
           <div className="card-header"><div><h4>Conversation</h4><p>Ask about exercise, nutrition, health concerns, health tests, meals, or your current goals.</p></div><span className="status-pill"><span className="status-dot" /> Agent ready</span></div>
           <div className="chat-window">
-            {chatMessages.length === 0 && <div className="empty-chat"><div><strong>How can I help today?</strong><div>Try “Give me a workout for today” or “What should I eat for breakfast?”</div></div></div>}
+            {chatMessages.length === 0 && <div className="empty-chat"><div><strong>How can I help today?</strong><div>Try “Give me a workout for today” or “What should I eat for breakfast?” No completed profile is required.</div></div></div>}
             {chatMessages.map((message, index) => (
               <div key={index} className={`message ${message.role}`}>
                 <span className="message-label">{message.role === "user" ? "You" : "AI Coach"}</span>
@@ -1534,7 +1535,7 @@ function App() {
           <form className="chat-form" onSubmit={sendMessage}><textarea value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Ask about exercise, nutrition, health concerns, or health tests..." rows="2" /><button className="btn btn-primary" type="submit" disabled={chatLoading}>{chatLoading ? "Sending..." : "Send"}</button></form>
         </section>
         <aside className="card">
-          <div className="card-header"><div><h4>Profile Context</h4><p>Current information available to the agent.</p></div></div>
+          <div className="card-header"><div><h4>Profile Context</h4><p>Optional context for more personalized answers. You can chat without completing these fields.</p></div></div>
           <div className="info-list">
             <div className="info-item"><span>Goal</span><strong>{goalLabel}</strong></div>
             <div className="info-item"><span>Activity</span><strong>{formData.activity_level?.replace("_", " ") || "Not set"}</strong></div>

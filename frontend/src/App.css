@@ -244,7 +244,8 @@ textarea { resize: vertical; min-height: 105px; }
   align-self: flex-start;
   height: 100vh;
   min-height: 100vh;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   isolation: isolate;
   background:
     radial-gradient(circle at 15% 72%, rgba(44, 165, 145, .08), transparent 28%),
@@ -960,3 +961,6 @@ textarea { resize: vertical; min-height: 105px; }
   0%, 100% { transform: translate3d(0, 0, 0); }
   50% { transform: translate3d(0, -9px, 0); }
 }
+
+/* Keep navigation accessible on short screens. */
+.sidebar > .brand, .sidebar > .nav { flex-shrink: 0; }
